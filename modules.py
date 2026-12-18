@@ -297,15 +297,13 @@ class MaintainVenv(BaseModule):
 
 class OpenPorts(BaseModule):
     def _parse_debian_yml_1(self, _, firewall):
-        self.control['pre-depends'] = []
+        self.control['pre-depends'] = ['ufw']
 
         if 'block' in firewall:
-            self.control['pre-depends'] += ['ufw']
             for port in firewall['block']:
                 self.scripts.install(f'ufw deny out {port}', f'ufw delete deny out {port}')
 
         if 'internal' in firewall:
-            self.control['pre-depends'] += ['ufw']
             for port in firewall['internal']:
                 self.scripts.install(cleandoc(f"""
                     ufw allow from 192.168.0.0/16 to any port {port}
@@ -320,35 +318,8 @@ class OpenPorts(BaseModule):
                 """))
 
         if 'external' in firewall:
-            self.control['pre-depends'] += ['ufw', 'miniupnpc']
-
             for port in firewall['external']:
-                self.scripts.install(
-                    f'ufw allow {port}',
-                    f'ufw delete allow {port}',
-                )
-
-            with self.write(f'/etc/cron.d/{self.source.name}', False) as fp:
-                for port in firewall['external']:
-                    enable = (
-                        f'upnpc -i -z {{}} -a 192.168.68.105 {port} {port} tcp || true',
-                        f'upnpc -i -z {{}} -a 192.168.68.105 {port} {port} udp || true',
-                    )
-                    disable = (
-                        f'upnpc -i -z {{}} -d {port} tcp || true',
-                        f'upnpc -i -z {{}} -d {port} udp || true',
-                    )
-
-                    for code in enable:
-                        fp.write(f'*/10 * * * * root ' + code.format(1900) + ' &> /dev/null' + '\n')
-
-                    self.scripts.install(*[
-                        '\n'.join(chain(
-                            ['ufw allow from 192.168.68.1 to any port 1901'],
-                            [code.format(1901) for code in action],
-                            ['ufw delete allow from 192.168.68.1 to any port 1901'],
-                        )) for action in (enable, disable)
-                    ], when='before')
+                self.scripts.install(f'ufw allow {port}', f'ufw delete allow {port}')
 
 
 class DNS(BaseModule):
